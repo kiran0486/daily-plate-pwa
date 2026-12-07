@@ -7,9 +7,10 @@ const slots = Object.keys(labels);
 const view = document.querySelector('#view');
 const status = document.querySelector('#status');
 let data = blank();
-let tab = 'plan';
+let tab = 'log';
 let logDate = day();
-let selectedFood = 'egg';
+let selectedFood = null;
+let query = '';
 let selectedSlot = 'breakfast';
 let editing = null;
 let openSwap = null;
@@ -65,6 +66,7 @@ function save(next, message) {
     data = next;
     status.textContent = message;
     render();
+    return true;
   } catch {
     status.textContent = 'Changes could not be saved. Check available storage and try again.';
   }
@@ -131,6 +133,40 @@ function renderShop(date) {
     <article class="card"><h3>Prep tonight</h3><ul>${[...new Set(plan.map(food => food.prep).filter(Boolean))].map(prep => '<li>' + prep + '</li>').join('')}</ul></article></div>`;
 }
 
+const aliases = {
+  okra: 'bhindi ladies finger bendakaya fry curry',
+  'egg-curry': 'guddu kodi guddu pulusu curry',
+  dal: 'spinach dal palak palak dal lentils',
+  'bottle-gourd': 'lauki bottle gourd curry',
+  'plain-curd': 'yogurt yoghurt perugu dahi',
+  egg: 'guddu anda',
+  'idli-piece': 'idly',
+  rotte: 'jowar roti jonna rotte',
+};
+const searchable = Object.values(foods).sort((a, b) => a.name.localeCompare(b.name));
+const normalize = value => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+function searchResults() {
+  const term = normalize(query);
+  const recent = [...new Set([...data.logs].reverse().map(entry => entry.food))]
+    .filter(id => Object.hasOwn(foods, id)).slice(0, 4);
+  const matches = term ? searchable.filter(food => {
+    const terms = normalize(food.name + ' ' + (aliases[food.id] || ''));
+    return term.split(' ').every(word => terms.includes(word));
+  }).sort((a, b) => Number(normalize(b.name).startsWith(term)) - Number(normalize(a.name).startsWith(term))
+    || Number(['g', 'piece'].includes(b.unit)) - Number(['g', 'piece'].includes(a.unit))) :
+    (recent.length ? recent : ['egg', 'idli-piece', 'rice', 'okra']).map(id => foods[id]);
+  return `<p class="result-caption">${term ? (matches.length ? matches.length + ' matches' : 'No matches') : recent.length ? 'Recently logged' : 'Common foods'}</p>
+    <div class="results">${matches.map(food => `<button type="button" class="result" data-action="pick-food" data-food="${food.id}">
+      <strong>${food.name}</strong><small>${food.nutrition[0]} g carbs / ${food.amount} ${food.unit}</small>
+    </button>`).join('')}</div>
+    <button type="button" class="secondary custom-food" data-action="pick-food" data-food="custom">Add custom food</button>`;
+}
+
+function focusSearch() {
+  document.querySelector('#food-search')?.focus();
+}
+
 function renderLog() {
   const entries = data.logs.filter(entry => entry.date === logDate);
   const existing = entries.find(entry => entry.id === editing);
@@ -141,20 +177,28 @@ function renderLog() {
     item?.nutrition.forEach((value, index) => { total[index] += value * entry.amount / item.amount; });
   }
   const savedPlan = data.plans[logDate];
-  return `<div class="heading"><div><h2>Food log</h2><p>Record the portion you ate.</p></div>
-    <label>Date <input id="log-date" type="date" value="${logDate}" max="${day()}"></label></div>
-    <div class="grid"><article class="card"><h3>${existing ? 'Edit entry' : 'Add a meal or food'}</h3>
-    <form id="log-form"><label>Meal <select name="slot">${slots.map(slot =>
-      `<option value="${slot}" ${selectedSlot === slot ? 'selected' : ''}>${labels[slot]}</option>`).join('')}</select></label>
-    <label>Food <select name="food" id="food-select">${Object.values(foods).sort((a,b) => a.name.localeCompare(b.name)).map(item =>
-      `<option value="${item.id}" ${selectedFood === item.id ? 'selected' : ''}>${item.name}</option>`).join('')}
-      <option value="custom" ${selectedFood === 'custom' ? 'selected' : ''}>Other food</option></select></label>
-    ${savedPlan ? `<button type="button" class="secondary" data-action="planned">Use planned meal</button>` : ''}
-    ${food ? '' : `<label>Food name <input name="name" maxlength="80" required value="${escape(existing?.name || '')}"></label>
-      <label>Unit <select name="unit">${['g', 'piece', 'serving'].map(unit => `<option ${existing?.unit === unit ? 'selected' : ''}>${unit}</option>`).join('')}</select></label>`}
-    <label>Amount ${food ? '· ' + food.unit : ''}<input name="amount" type="number" min="0.1" max="5000" step="0.1" required value="${existing?.food === selectedFood ? existing.amount : food?.amount || 1}"></label>
-    <div class="actions"><button class="primary">${existing ? 'Save changes' : 'Save food'}</button>
-      ${existing ? '<button type="button" class="secondary" data-action="cancel">Cancel</button>' : ''}</div></form></article>
+  return `<div class="heading log-heading"><div><p class="log-date">${pretty(logDate)}</p><h1>Food log</h1></div>
+    <label class="date-control">Log date <input id="log-date" type="date" value="${logDate}" max="${day()}"></label></div>
+    <div class="grid log-grid"><article class="card log-card">
+    ${selectedFood ? `<h2>${existing ? 'Edit food' : 'Add food'}</h2>
+    <div class="selection"><strong>${food?.name || 'Custom food'}</strong>
+    <button class="secondary" data-action="change-food">Change food</button></div>
+    <form id="log-form">
+      <fieldset><legend>Meal</legend><div class="meal-options">${slots.map(slot =>
+        `<label><input type="radio" name="slot" value="${slot}" ${selectedSlot === slot ? 'checked' : ''}><span>${labels[slot]}</span></label>`).join('')}</div></fieldset>
+      ${food ? '' : `<label>Food name <input name="name" maxlength="80" required value="${escape(existing?.name || query.trim().slice(0, 80))}"></label>
+        <label>Unit <select name="unit">${['g', 'piece', 'serving'].map(unit => `<option ${existing?.unit === unit ? 'selected' : ''}>${unit}</option>`).join('')}</select></label>`}
+      <label>Amount ${food ? '· ' + food.unit : ''}<input name="amount" type="number" inputmode="decimal" min="0.1" max="5000" step="0.1" required value="${existing?.food === selectedFood ? existing.amount : food?.amount || 1}"></label>
+      <div class="actions"><button class="primary">${existing ? 'Save changes' : 'Log food'}</button>
+        <button type="button" class="secondary" data-action="cancel">Cancel</button></div>
+    </form>` : `<h2>Log a food</h2>
+    <form id="search-form" role="search"><label for="food-search">Search foods</label>
+      <input id="food-search" type="search" autocomplete="off" placeholder="e.g. egg, idli, bendakaya" value="${escape(query)}">
+    </form>
+    <div id="food-results">${searchResults()}</div>
+    ${savedPlan ? `<details class="planned"><summary>Log from this day’s plan</summary>
+      <div class="results">${slots.map(slot => `<button class="result" data-action="pick-food" data-food="${savedPlan[slot]}" data-slot="${slot}"><strong>${foods[savedPlan[slot]].name}</strong><small>${labels[slot]}</small></button>`).join('')}</div></details>` : ''}`}
+    </article>
     <article class="card"><h3>${logDate === day() ? 'Today’s entries' : 'Logged foods'}</h3>
     ${entries.length ? `<p class="nutrition totals">${nutrition(total)}</p>
     <p class="fine">Estimated totals for catalogue foods.</p>` : '<p class="portion">No food logged for this date.</p>'}
@@ -178,7 +222,6 @@ function renderSettings() {
 
 function render() {
   const tomorrow = day(1);
-  document.querySelector('#date').textContent = pretty(day());
   document.querySelectorAll('nav button').forEach(button =>
     button.dataset.tab === tab ? button.setAttribute('aria-current', 'page') : button.removeAttribute('aria-current'));
   view.innerHTML = { plan: () => renderPlan(tomorrow), shop: () => renderShop(tomorrow),
@@ -205,14 +248,20 @@ document.addEventListener('click', event => {
   }
   if (action === 'swap') { openSwap = openSwap === slot ? null : slot; render(); }
   if (action === 'choose') { openSwap = null; persistPlan('Meal and grocery list updated.', { [slot]: food }); }
-  if (action === 'planned') { selectedFood = data.plans[logDate][selectedSlot]; render(); }
+  if (action === 'pick-food') {
+    selectedFood = food;
+    if (slot) selectedSlot = slot;
+    render();
+    document.querySelector(food === 'custom' ? '[name="name"]' : '[name="amount"]').focus();
+  }
+  if (action === 'change-food') { selectedFood = null; render(); focusSearch(); }
   if (action === 'edit') {
     const entry = data.logs.find(item => item.id === id);
     if (entry) { editing = id; selectedFood = entry.food; selectedSlot = entry.slot; render(); }
   }
-  if (action === 'cancel') { editing = null; render(); }
+  if (action === 'cancel') { editing = null; selectedFood = null; query = ''; render(); focusSearch(); }
   if (action === 'delete' && confirm('Remove this food entry?')) {
-    if (editing === id) editing = null;
+    if (editing === id) { editing = null; selectedFood = null; query = ''; }
     save({ ...data, logs: data.logs.filter(entry => entry.id !== id) }, 'Entry removed.');
   }
   if (action === 'export') {
@@ -225,8 +274,7 @@ document.addEventListener('click', event => {
 
 document.addEventListener('change', async event => {
   const input = event.target;
-  if (input.id === 'log-date' && isDate(input.value) && input.value <= day()) { logDate = input.value; editing = null; render(); }
-  if (input.id === 'food-select') { selectedFood = input.value; render(); }
+  if (input.id === 'log-date' && isDate(input.value) && input.value <= day()) { logDate = input.value; editing = null; selectedFood = null; query = ''; render(); }
   if (input.name === 'slot') selectedSlot = input.value;
   if (input.dataset.grocery) {
     const date = day(1);
@@ -246,23 +294,34 @@ document.addEventListener('change', async event => {
   }
 });
 
+document.addEventListener('input', event => {
+  if (event.target.id !== 'food-search') return;
+  query = event.target.value;
+  document.querySelector('#food-results').innerHTML = searchResults();
+});
+
 document.addEventListener('submit', event => {
   event.preventDefault();
+  if (event.target.id === 'search-form') {
+    if (query.trim()) document.querySelector('#food-results [data-action="pick-food"]')?.click();
+    return;
+  }
   const form = new FormData(event.target);
   if (event.target.id === 'target-form') {
     save({ ...data, target: form.get('target') ? Number(form.get('target')) : null }, 'Carb target saved.');
   }
   if (event.target.id === 'log-form') {
     const entry = { id: editing || crypto.randomUUID(), date: logDate, slot: form.get('slot'),
-      food: form.get('food'), amount: Number(form.get('amount')) };
+      food: selectedFood, amount: Number(form.get('amount')) };
     if (entry.food === 'custom') {
       entry.name = form.get('name').trim();
       entry.unit = form.get('unit');
       if (!entry.name) { status.textContent = 'Enter a food name.'; return; }
     }
     const logs = [...data.logs.filter(item => item.id !== entry.id), entry];
-    editing = null;
-    save({ ...data, logs }, 'Food entry saved.');
+    if (save({ ...data, logs }, 'Food entry saved.')) {
+      editing = null; selectedFood = null; query = ''; render();
+    }
   }
 });
 

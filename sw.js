@@ -1,4 +1,4 @@
-const cacheName = 'daily-plate-shell-v1';
+const cacheName = 'daily-plate-shell-v2';
 const files = ['./index.html', './app.js', './catalog.js', './style.css',
   './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 const assets = new Set(files.map(file => new URL(file, self.registration.scope).href));
