@@ -78,3 +78,21 @@ nav { padding-top: 12px; }
   .log-heading { margin-top: 22px; align-items: end; }
   .date-control { min-width: 124px; }
 }
+
+.day-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.day-summary span { border-radius: 9px; padding: 9px 6px; background: #eff1e6; color: var(--pine); font-size: .75rem; text-align: center; }
+.day-summary strong { display: block; font-size: 1.15rem; }
+.summary-note { margin: 8px 0 16px; }
+.diary { display: grid; gap: 12px; }
+.meal-card { padding: 15px; }
+.meal-heading, .diary-entry { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.meal-heading p { color: var(--muted); font-size: .84rem; margin-top: 3px; }
+.diary-entry { flex-wrap: wrap; margin-top: 10px; }
+.diary-entry .actions { margin: 0; }
+.diary-entry .secondary { font-size: .83rem; }
+.meal-shortcuts { margin-top: 10px; }
+.review-card { overflow-x: auto; }
+.review-card table { width: 100%; border-collapse: collapse; text-align: right; font-size: .9rem; }
+.review-card th, .review-card td { padding: 7px; border-bottom: 1px solid var(--line); }
+.review-card th:first-child { text-align: left; min-width: 112px; }
+.review-card th:first-child button { text-align: left; }
