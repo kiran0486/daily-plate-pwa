@@ -1,10 +1,10 @@
-const cacheName = 'daily-plate-shell-v3';
+const cacheName = 'daily-plate-shell-v4';
 const files = ['./index.html', './app.js', './catalog.js', './style.css',
   './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 const assets = new Set(files.map(file => new URL(file, self.registration.scope).href));
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files.map(file => new Request(new URL(file, self.registration.scope), { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys
